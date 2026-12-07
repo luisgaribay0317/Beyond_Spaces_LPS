@@ -17,3 +17,6 @@ def glyph(img):
 
 fg = Image.new('RGBA', (S, S), (0, 0, 0, 0)); glyph(fg); fg.save('assets/icon-foreground.png')
 full = Image.new('RGBA', (S, S), '#4E453C'); glyph(full); full.save('assets/icon-only.png')
+# Icono para el instalador de Windows
+os.makedirs('build', exist_ok=True)
+full.convert('RGBA').resize((512, 512), Image.LANCZOS).save('build/icon.png')

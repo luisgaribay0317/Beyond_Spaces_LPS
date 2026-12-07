@@ -1,15 +1,29 @@
-# Last Planner Beyond Spaces (Android)
+# Last Planner Beyond Spaces
 
-App personal para seguimiento de compromisos semanales, restricciones y lookahead.
-Funciona sin internet: los datos viven en el teléfono.
+Seguimiento de compromisos semanales, restricciones y lookahead. Funciona sin internet y se sincroniza entre el teléfono (Android) y la computadora (Windows) con una cuenta de Firebase.
 
 - `www/index.html`: la app completa (una sola página).
-- `www/seed.json`: datos iniciales, se cargan solo la primera vez que se abre la app.
-- `.github/workflows/build-apk.yml`: compila el `.apk` en GitHub y lo publica en **Releases**.
+- `www/seed.json`: datos iniciales; solo se usan para la primera carga si la nube está vacía.
+- `cloud/cloud.js`: inicio de sesión y sincronización con Firebase (se empaqueta al compilar).
+- `electron/main.js`: ventana de escritorio para Windows.
+- `.github/workflows/build-apk.yml`: compila el `.apk` y el instalador de Windows y los publica en **Releases**.
 
 ## Instalar
-1. Abre la pestaña **Releases** del repositorio desde el teléfono y descarga `LastPlanner.apk`.
-2. Ábrelo y permite instalar desde esa fuente cuando Android lo pida.
-3. Para actualizar, instala el `.apk` nuevo encima: los datos se conservan.
+- **Android:** descarga `LastPlanner.apk` desde Releases e instálalo (encima de la versión anterior se conservan los datos).
+- **Windows:** descarga `LastPlanner-Setup.exe` desde Releases y ejecútalo. Si Windows avisa "protegió su PC", toca **Más información → Ejecutar de todas formas**.
 
-Haz un respaldo desde Ajustes (Respaldo completo) de vez en cuando: si desinstalas la app, los datos se borran.
+## Primera vez
+1. Abre la app en el teléfono e inicia sesión. Si la nube está vacía, toca **Subir datos de este aparato**.
+2. Instala la app en Windows e inicia sesión con la misma cuenta: descarga los mismos datos.
+
+## Reglas de Firestore
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```

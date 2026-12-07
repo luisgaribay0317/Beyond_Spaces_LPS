@@ -1,3 +1,7 @@
 node_modules/
 android/
 build.log
+dist/
+build/
+assets/
+www/cloud.bundle.js
