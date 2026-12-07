@@ -263,6 +263,7 @@ h3.grp span{font-weight:400;color:var(--foot);font-size:12.5px}
 .tbl.la td:first-child{white-space:normal;min-width:210px;max-width:260px}
 .tbl.la tr:hover td:first-child{background:var(--ctrl)}
 
+.sumline{font-size:14.5px;line-height:1.5;color:var(--ink);background:var(--ctrl);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:8px;padding:10px 14px;margin-bottom:8px}
 </style>
 <script>
 /* Capa de plataforma para la app instalada en el teléfono: guarda los datos en el dispositivo y funciona sin internet. */
@@ -323,6 +324,107 @@ h3.grp span{font-weight:400;color:var(--foot);font-size:12.5px}
 </head>
 <body>
 <div id="app"></div>
+<script>
+'use strict';
+/* Escritor de PDF mínimo, sin librerías: texto, rectángulos y líneas con Helvetica. Tamaño carta, coordenadas desde arriba. */
+const PDF = (() => {
+  const REG = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,
+    667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,
+    556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  const BLD = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,
+    722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,
+    556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+  const SPECIAL = { 8211: 150, 8212: 151, 8226: 149, 8216: 145, 8217: 146, 8220: 147, 8221: 148, 8230: 133, 8364: 128 };
+  const code = ch => { const c = ch.charCodeAt(0); if (SPECIAL[c]) return SPECIAL[c]; if (c < 32) return 32; if (c < 256) return c; return 63; };
+  function cw(ch, bold) {
+    let c = ch.charCodeAt(0);
+    if (c >= 32 && c <= 126) return (bold ? BLD : REG)[c - 32];
+    if (c === 160) return 278;
+    const base = ch.normalize('NFD').charAt(0), b = base.charCodeAt(0);
+    if (b >= 32 && b <= 126 && base !== ch) return (bold ? BLD : REG)[b - 32];
+    if (c === 8211 || c === 8212) return 556;
+    if (c === 191) return bold ? 611 : 611;
+    if (c === 161) return 333;
+    return 556;
+  }
+  const hex = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => (parseInt(h.substr(i, 2), 16) / 255).toFixed(3)).join(' '); };
+  const esc = s => { let o = ''; for (const ch of s) { const c = code(ch); const t = String.fromCharCode(c); o += (t === '(' || t === ')' || t === '\\') ? '\\' + t : t; } return o; };
+  const f2 = n => (Math.round(n * 100) / 100).toString();
+
+  function create(opts = {}) {
+    const W = 612, H = 792, pages = [];
+    let cur = null;
+    const doc = {
+      W, H,
+      addPage() { cur = []; pages.push(cur); return pages.length; },
+      get pageNo() { return pages.length; },
+      width(str, size, bold = false, cs = 0) { let w = 0; for (const ch of String(str)) w += cw(ch, bold) * size / 1000 + cs; return w; },
+      wrap(str, maxW, size, bold = false) {
+        const out = [];
+        String(str ?? '').split('\n').forEach(par => {
+          const words = par.split(/\s+/).filter(Boolean); let line = '';
+          if (!words.length) { out.push(''); return; }
+          words.forEach(wd => {
+            let t = line ? line + ' ' + wd : wd;
+            if (doc.width(t, size, bold) <= maxW) { line = t; return; }
+            if (line) { out.push(line); line = ''; }
+            if (doc.width(wd, size, bold) <= maxW) { line = wd; return; }
+            let chunk = '';
+            for (const ch of wd) { if (doc.width(chunk + ch, size, bold) > maxW && chunk) { out.push(chunk); chunk = ch; } else chunk += ch; }
+            line = chunk;
+          });
+          if (line) out.push(line);
+        });
+        return out;
+      },
+      rect(x, y, w, h, o = {}) {
+        let s = '';
+        if (o.fill) s += hex(o.fill) + ' rg ';
+        if (o.stroke) s += hex(o.stroke) + ' RG ' + f2(o.lw || .5) + ' w ';
+        s += `${f2(x)} ${f2(H - y - h)} ${f2(w)} ${f2(h)} re ${o.fill && o.stroke ? 'B' : o.fill ? 'f' : 'S'}`;
+        cur.push(s);
+      },
+      line(x1, y1, x2, y2, o = {}) { cur.push(`${hex(o.color || '#D8CEC2')} RG ${f2(o.lw || .5)} w ${f2(x1)} ${f2(H - y1)} m ${f2(x2)} ${f2(H - y2)} l S`); },
+      text(str, x, y, o = {}) {
+        const size = o.size || 10, bold = !!o.bold, cs = o.cs || 0; str = String(str ?? '');
+        let px = x; const w = doc.width(str, size, bold, cs);
+        if (o.align === 'right') px = x - w; else if (o.align === 'center') px = x - w / 2;
+        cur.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${hex(o.color || '#3B342E')} rg ${f2(cs)} Tc ${f2(px)} ${f2(H - y)} Td (${esc(str)}) Tj ET`);
+        return w;
+      },
+      finish(onPage) {
+        pages.forEach((_, i) => { cur = pages[i]; onPage && onPage(i + 1, pages.length); });
+        const objs = [];
+        const add = s => { objs.push(s); return objs.length; };
+        add('<< /Type /Catalog /Pages 2 0 R >>');
+        add('PAGES');
+        add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+        add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+        const kids = [];
+        pages.forEach(ops => {
+          const body = ops.join('\n');
+          const cid = objs.length + 2;
+          const pid = add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`);
+          add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+          kids.push(pid + ' 0 R');
+        });
+        objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`;
+        const infoId = add(`<< /Title (${esc(opts.title || 'Reporte')}) /Producer (Last Planner Beyond Spaces) >>`);
+        let out = '%PDF-1.4\n%âãÏÓ\n'; const offs = [];
+        objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+        const xr = out.length;
+        out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+        out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xr}\n%%EOF`;
+        const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+        return u;
+      }
+    };
+    doc.addPage();
+    return doc;
+  }
+  return { create };
+})();
+</script>
 <script>
 'use strict';
 /* ---------- utilidades ---------- */
@@ -610,12 +712,13 @@ function vRep() {
   if (f.resp) {
     const d = repData(f.resp, f.week), t = repTables(d, f.week), per = cfg().per.find(x => x.n === f.resp) || {}, sm = sem(d.p.v);
     body = `<article class="paper"><div class="banner"><div><h2>${esc(f.resp)}</h2><p>${esc(per.p || '')}${per.d ? ' · ' + esc(per.d) : ''}</p></div><div class="r">REPORTE SEMANAL<br>Semana del ${fmtL(f.week)}</div></div><div class="pb">
+    <p class="sumline">${esc(repSummary(f.resp, d))}</p>
     <div class="rkpi"><div class="kpi"><span class="k">PPC semana</span><span class="v">${pct(d.p.v)}</span><span class="s">${d.p.c} de ${d.p.p}</span><span class="sem ${sm}">${SEM_TXT[sm]}</span></div>
     <div class="kpi"><span class="k">Pendientes anteriores</span><span class="v">${d.prev.length}</span><span class="s">Sin fecha real</span><span class="sem ${d.prev.length ? 'bad' : 'ok'}">${d.prev.length ? 'Atender' : 'Al corriente'}</span></div>
     <div class="kpi"><span class="k">Restricciones</span><span class="v">${d.rs.length}</span><span class="s">Por liberar</span><span class="sem ${d.rs.some(r => rsStatus(r) === 'Vencida') ? 'bad' : d.rs.length ? 'warn' : 'ok'}">${d.rs.some(r => rsStatus(r) === 'Vencida') ? 'Con vencidas' : d.rs.length ? 'Abiertas' : 'Sin abiertas'}</span></div>
     <div class="kpi"><span class="k">Actividades</span><span class="v">${d.la.length}</span><span class="s">En lookahead</span><span class="sem neu">Informativo</span></div></div>
     <h2 class="sec">Compromisos de la semana</h2>${t.t1}<h2 class="sec">Pendientes de semanas anteriores</h2>${t.t2}<h2 class="sec">Restricciones que debe liberar</h2>${t.t3}<h2 class="sec">Actividades del lookahead a su cargo</h2>${t.t4}</div></article>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn primary" data-act="repdl">${ico('dl').replace('<svg', '<svg width="18" height="18"')} Descargar reporte</button><span class="note" style="align-self:center">Archivo HTML: ábrelo y usa Imprimir / Guardar como PDF, o envíalo por correo.</span></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center"><button class="btn primary" data-act="reppdf">${ico('dl').replace('<svg', '<svg width="18" height="18"')} Descargar PDF</button><button class="btn" data-act="repdl">Descargar HTML</button><span class="note">El PDF queda listo para enviar o imprimir.</span></div>`;
   }
   return `<div class="vhead"><h1>Reporte por responsable</h1><p>Elige a la persona y la semana. Lo que ves aquí es lo que se envía.</p></div>${people}${f.resp ? wk : ''}<div style="height:12px"></div>${body}`;
 }
@@ -625,6 +728,128 @@ function reportHTML(n, w) {
   return `<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reporte ${esc(n)} ${w}</title><style>${css}</style></head><body><div class="w"><div class="ban"><div><h1>${esc(n)}</h1><p>${esc(per.p || '')}${per.d ? ' · ' + esc(per.d) : ''}</p></div><div style="text-align:right"><b>REPORTE SEMANAL</b><p>Semana del ${fmtL(w)}</p></div></div>
   <div class="k"><div>PPC semana<b>${pct(d.p.v)}</b>${d.p.c} de ${d.p.p}</div><div>Pendientes anteriores<b>${d.prev.length}</b></div><div>Restricciones por liberar<b>${d.rs.length}</b></div><div>Actividades<b>${d.la.length}</b></div></div>
   <h2>Compromisos de la semana</h2>${t.t1}<h2>Pendientes de semanas anteriores</h2>${t.t2}<h2>Restricciones que debe liberar</h2>${t.t3}<h2>Actividades del lookahead a su cargo</h2>${t.t4}<p class="f">Beyond Spaces · Last Planner SG-LPS-01 · Generado ${fmtL(todayISO())}</p></div></body></html>`;
+}
+
+
+/* ---------- reporte en PDF ---------- */
+const plu = (n, s, p) => n + ' ' + (n === 1 ? s : p);
+function repSummary(n, d) {
+  const late = d.prev.filter(c => csStatus(c) === 'Atrasado').length, venc = d.rs.filter(r => rsStatus(r) === 'Vencida').length;
+  const a = d.sem.length ? `Tiene ${plu(d.sem.length, 'compromiso programado', 'compromisos programados')} esta semana y ${plu(d.p.c, 'cumplido en su fecha', 'cumplidos en su fecha')}. PPC de la semana: ${pct(d.p.v)}.` : 'No tiene compromisos programados esta semana.';
+  const b = d.prev.length ? `Arrastra ${plu(d.prev.length, 'pendiente', 'pendientes')} de semanas anteriores${late ? ', de los cuales ' + plu(late, 'está atrasado', 'están atrasados') : ''}.` : 'No arrastra pendientes de semanas anteriores.';
+  const c = d.rs.length ? `Debe liberar ${plu(d.rs.length, 'restricción', 'restricciones')}${venc ? (venc === d.rs.length ? (venc === 1 ? ' y ya venció' : ', todas vencidas') : ', ' + plu(venc, 'vencida', 'vencidas')) : ''}.` : 'No tiene restricciones por liberar.';
+  return [a, b, c].join(' ');
+}
+const fmtY = s => s ? (+s.slice(8, 10) + ' ' + MES[+s.slice(5, 7) - 1] + ' ' + s.slice(0, 4)) : '-';
+const daysLate = s => { const d = DAYN(s); return d != null && TODAY() > d ? TODAY() - d : 0; };
+const TINT = { ok: ['#E3E8DC', '#4F5E40'], warn: ['#F4E9D2', '#7E5A1C'], bad: ['#F2DFD8', '#8A4535'], neu: ['#EEE8E1', '#5C524A'], rep: ['#F1EAE0', '#9A5B22'] };
+const BAR = { ok: '#6E7F5C', warn: '#B8893E', bad: '#A65A45', neu: '#8C7B6B', rep: '#C98B5E', none: '#8C7B6B' };
+function buildReportPdf(n, w) {
+  const d = repData(n, w), per = cfg().per.find(x => x.n === n) || {}, p = par();
+  const doc = PDF.create({ title: 'Reporte semanal - ' + n }), M = 36, CW = 540, BOTTOM = 742;
+  let y = 0;
+  /* encabezado */
+  doc.rect(0, 0, 612, 92, { fill: '#4E453C' });
+  doc.text('BEYOND SPACES', M, 30, { size: 8.5, bold: true, color: '#A89684', cs: 1.6 });
+  doc.text(n, M, 58, { size: 22, bold: true, color: '#FFFFFF' });
+  doc.text([per.p, per.d].filter(Boolean).join('  ·  '), M, 76, { size: 10, color: '#D8CEC2' });
+  doc.text('REPORTE SEMANAL', 612 - M, 30, { size: 8.5, bold: true, color: '#A89684', cs: 1.6, align: 'right' });
+  doc.text('Semana del ' + fmtL(w), 612 - M, 52, { size: 11, bold: true, color: '#FFFFFF', align: 'right' });
+  doc.text('Last Planner SG-LPS-01', 612 - M, 70, { size: 9, color: '#D8CEC2', align: 'right' });
+  y = 112;
+  /* resumen en palabras */
+  const sum = repSummary(n, d), lines = doc.wrap(sum, CW - 28, 10.5);
+  const bh = lines.length * 14 + 22;
+  doc.rect(M, y, CW, bh, { fill: '#FAF6F1', stroke: '#D8CEC2', lw: .5 }); doc.rect(M, y, 4, bh, { fill: '#A89684' });
+  doc.text('RESUMEN', M + 16, y + 15, { size: 7.5, bold: true, color: '#8C7B6B', cs: 1 });
+  lines.forEach((l, i) => doc.text(l, M + 16, y + 30 + i * 14, { size: 10.5, color: '#3B342E' }));
+  y += bh + 14;
+  /* indicadores */
+  const sm = sem(d.p.v), venc = d.rs.some(r => rsStatus(r) === 'Vencida');
+  const K = [
+    ['PPC DE LA SEMANA', pct(d.p.v), `${d.p.c} de ${d.p.p} cumplidos`, sm, SEM_TXT[sm]],
+    ['PENDIENTES ANTERIORES', String(d.prev.length), 'Sin fecha real', d.prev.length ? 'bad' : 'ok', d.prev.length ? 'Atender' : 'Al corriente'],
+    ['RESTRICCIONES', String(d.rs.length), 'Por liberar', venc ? 'bad' : d.rs.length ? 'warn' : 'ok', venc ? 'Con vencidas' : d.rs.length ? 'Abiertas' : 'Sin abiertas'],
+    ['ACTIVIDADES', String(d.la.length), 'En lookahead', 'neu', 'Informativo']
+  ];
+  const kw = (CW - 30) / 4;
+  K.forEach((k, i) => {
+    const x = M + i * (kw + 10);
+    doc.rect(x, y, kw, 74, { fill: '#FFFFFF', stroke: '#D8CEC2', lw: .5 });
+    doc.text(k[0], x + 10, y + 16, { size: 6.8, bold: true, color: '#8C7B6B', cs: .8 });
+    doc.text(k[1], x + 10, y + 42, { size: 24, bold: true, color: '#3B342E' });
+    doc.text(k[2], x + 10, y + 55, { size: 8, color: '#766962' });
+    doc.rect(x, y + 60, kw, 14, { fill: BAR[k[3]] });
+    doc.text(k[4].toUpperCase(), x + kw / 2, y + 70, { size: 6.8, bold: true, color: '#FFFFFF', align: 'center', cs: .8 });
+  });
+  y += 74 + 22;
+  /* utilidades */
+  const newPage = () => {
+    doc.addPage(); doc.rect(0, 0, 612, 30, { fill: '#4E453C' });
+    doc.text(n, M, 19, { size: 10, bold: true, color: '#FFFFFF' });
+    doc.text('Reporte semanal  ·  semana del ' + fmtL(w), 612 - M, 19, { size: 8.5, color: '#D8CEC2', align: 'right' });
+    y = 54;
+  };
+  const heading = (t, sub) => {
+    if (y + 60 > BOTTOM) newPage();
+    doc.text(t, M, y + 4, { size: 12.5, bold: true, color: '#3B342E' });
+    if (sub) doc.text(sub, 612 - M, y + 4, { size: 8, color: '#8A8177', align: 'right' });
+    doc.line(M, y + 11, M + CW, y + 11, { color: '#A89684', lw: 1 });
+    y += 22;
+  };
+  const note = t => { doc.text(t, M, y + 8, { size: 9.5, color: '#8A8177' }); y += 26; };
+  const table = (cols, rows) => {
+    const S = 8.2, LH = 10.5, PAD = 5.5;
+    const head = () => {
+      const lw = cols.map(c => doc.wrap(c.h.toUpperCase(), c.w - 10, 6.6, true).length), hh = Math.max(...lw) * 8.5 + 11;
+      doc.rect(M, y, CW, hh, { fill: '#4E453C' });
+      let x = M; cols.forEach(c => { doc.wrap(c.h.toUpperCase(), c.w - 10, 6.6, true).forEach((l, i) => doc.text(l, c.a === 'l' ? x + 6 : x + c.w / 2, y + 12 + i * 8.5, { size: 6.6, bold: true, color: '#FFFFFF', align: c.a === 'l' ? 'left' : 'center', cs: .5 })); x += c.w; });
+      y += hh;
+    };
+    head();
+    rows.forEach(r => {
+      const cl = r.c.map((t, i) => doc.wrap(t, cols[i].w - 12, S, i === 0 && cols[0].b));
+      const h = Math.max(...cl.map(l => l.length)) * LH + PAD * 2;
+      if (y + h > BOTTOM) { newPage(); head(); }
+      let x = M;
+      cols.forEach((c, i) => {
+        if (c.s && r.t) { const tt = TINT[r.t]; doc.rect(x, y, c.w, h, { fill: tt[0] }); }
+        const col = c.s && r.t ? TINT[r.t][1] : (r.late && c.late ? '#8A4535' : '#3B342E');
+        cl[i].forEach((l, j) => doc.text(l, c.a === 'l' ? x + 6 : x + c.w / 2, y + PAD + 8 + j * LH, { size: S, bold: !!(c.s && r.t) || (r.late && c.late) || (i === 0 && c.b), color: col, align: c.a === 'l' ? 'left' : 'center' }));
+        x += c.w;
+      });
+      doc.line(M, y + h, M + CW, y + h, { color: '#EDE7E0', lw: .6 });
+      y += h;
+    });
+    y += 20;
+  };
+  const dash = v => v || '-';
+  const csRows = (list, withLate) => list.sort((a, b) => (a.fc || '').localeCompare(b.fc || '')).map(c => { const st = csStatus(c), dl = daysLate(c.nf || c.fc);
+    return { c: [c.act, c.proy || '', fmtY(c.fc), c.nf ? fmtY(c.nf) : '-', ...(withLate ? [!CS_DONE(st) && dl ? dl + ' d' : '-'] : [Math.round((c.av || 0) * 100) + '%']), st], t: CS_CLASS[st], late: st === 'Atrasado' }; });
+  /* tablas */
+  heading('Compromisos de la semana', plu(d.sem.length, 'compromiso', 'compromisos'));
+  if (d.sem.length) table([{ h: 'Compromiso', w: 200, a: 'l' }, { h: 'Proyecto', w: 78, a: 'l' }, { h: 'Fecha compromiso', w: 62 }, { h: 'Nueva fecha', w: 62 }, { h: 'Avance', w: 40 }, { h: 'Estatus', w: 98, s: 1 }], csRows(d.sem, false)); else note('No tiene compromisos programados esta semana.');
+  heading('Pendientes de semanas anteriores', plu(d.prev.length, 'pendiente', 'pendientes'));
+  if (d.prev.length) table([{ h: 'Compromiso', w: 182, a: 'l' }, { h: 'Proyecto', w: 74, a: 'l' }, { h: 'Fecha original', w: 62 }, { h: 'Nueva fecha', w: 62 }, { h: 'Atraso', w: 40, late: 1 }, { h: 'Estatus', w: 120, s: 1 }], csRows(d.prev, true)); else note('No arrastra pendientes de semanas anteriores.');
+  heading('Restricciones que debe liberar', plu(d.rs.length, 'restricción', 'restricciones'));
+  if (d.rs.length) table([{ h: 'Restricción', w: 214, a: 'l' }, { h: 'Proyecto', w: 76, a: 'l' }, { h: 'Tipo', w: 66, a: 'l' }, { h: 'Liberar para', w: 62 }, { h: 'Atraso', w: 40, late: 1 }, { h: 'Estatus', w: 82, s: 1 }],
+    d.rs.map(r => { const st = rsStatus(r), dl = rsDaysLate(r); return { c: [r.desc, r.proy || '', r.tipo || '-', fmtY(r.comp), dl ? dl + ' d' : '-', st], t: RS_CLASS[st], late: st === 'Vencida' }; })); else note('No tiene restricciones por liberar.');
+  heading('Actividades del lookahead a su cargo', plu(d.la.length, 'actividad', 'actividades'));
+  if (d.la.length) table([{ h: 'Actividad', w: 230, a: 'l' }, { h: 'Proyecto', w: 92, a: 'l' }, { h: 'Inicio', w: 62 }, { h: 'Fin', w: 62 }, { h: 'Estado', w: 94, s: 1 }],
+    d.la.map(l => { const k = laRestr(l); return { c: [l.id + '  ' + l.act, l.proy || '', fmtY(l.ini), fmtY(l.fin), k ? 'Con restricción' : 'Lista'], t: k ? 'warn' : 'ok' }; })); else note('No tiene actividades de lookahead a su cargo.');
+  /* cómo leer */
+  const how = `El PPC (Porcentaje de Plan Cumplido) es la proporción de compromisos de la semana que se cumplieron en su fecha original. La meta es ${pct(p.meta)}: de ${pct(p.umbral)} a ${pct(p.meta)} se considera en riesgo y por debajo de ${pct(p.umbral)}, bajo meta. Reprogramar un compromiso no cambia el PPC de su semana original. Verde: cumplido. Ámbar: en proceso. Terracota: atrasado o vencido.`;
+  const hl = doc.wrap(how, CW - 24, 8.2), hh = hl.length * 11 + 26;
+  if (y + hh > BOTTOM) newPage();
+  doc.rect(M, y, CW, hh, { fill: '#FAF6F1', stroke: '#D8CEC2', lw: .5 });
+  doc.text('CÓMO LEER ESTE REPORTE', M + 12, y + 15, { size: 7, bold: true, color: '#8C7B6B', cs: .9 });
+  hl.forEach((l, i) => doc.text(l, M + 12, y + 29 + i * 11, { size: 8.2, color: '#766962' }));
+  return doc.finish((pg, total) => {
+    doc.line(M, 758, M + CW, 758, { color: '#D8CEC2', lw: .6 });
+    doc.text('Beyond Spaces  ·  Last Planner SG-LPS-01', M, 773, { size: 7.5, color: '#8A8177' });
+    doc.text('Generado el ' + fmtL(todayISO()), 306, 773, { size: 7.5, color: '#8A8177', align: 'center' });
+    doc.text('Página ' + pg + ' de ' + total, 612 - M, 773, { size: 7.5, color: '#8A8177', align: 'right' });
+  });
 }
 
 /* ---------- Ajustes ---------- */
@@ -834,6 +1059,7 @@ document.addEventListener('click', e => {
   else if (a === 'rep') { F.rep.resp = d.n; render(); }
   else if (a === 'repof') { F.rep.resp = d.n; view = 'rep'; render(); window.scrollTo(0, 0); }
   else if (a === 'wk') { F.rep.week = ISO(DAYN(F.rep.week) + +d.d); render(); }
+  else if (a === 'reppdf') { try { saveFile('Reporte ' + F.rep.resp + ' ' + F.rep.week + '.pdf', new Blob([buildReportPdf(F.rep.resp, F.rep.week)], { type: 'application/pdf' })); } catch (e) { console.error(e); toast('No se pudo crear el PDF.'); } }
   else if (a === 'repdl') saveFile('Reporte ' + F.rep.resp + ' ' + F.rep.week + '.html', new Blob([reportHTML(F.rep.resp, F.rep.week)], { type: 'text/html' }));
   else if (a === 'exp') { if (d.k === 'json') saveFile('Respaldo Last Planner ' + todayISO() + '.json', JSON.stringify({ la: S.la, rs: S.rs, cs: S.cs, cfg: cfg() }, null, 1)); else saveFile('Compromisos ' + todayISO() + '.csv', exportCsv()); }
   else if (a === 'catdel') { const l = cfg()[d.k]; l.splice(+d.i, 1); S.cfg = cfg(); saveCfg(); render(); }
@@ -880,7 +1106,6 @@ async function boot() {
   subscribe();
 }
 boot();
-
 </script>
 </body>
 </html>
