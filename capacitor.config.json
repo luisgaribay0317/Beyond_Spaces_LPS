@@ -1,6 +1,0 @@
-{
-  "appId": "mx.beyondspaces.lastplanner",
-  "appName": "Last Planner",
-  "webDir": "www",
-  "android": { "allowMixedContent": false }
-}
