@@ -427,6 +427,107 @@ h3.grp span{font-weight:400;color:var(--foot);font-size:12.5px}
 <div id="app"></div>
 <script>
 'use strict';
+/* Escritor de PDF mínimo, sin librerías: texto, rectángulos y líneas con Helvetica. Tamaño carta, coordenadas desde arriba. */
+const PDF = (() => {
+  const REG = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,
+    667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,
+    556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  const BLD = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,
+    722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,
+    556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+  const SPECIAL = { 8211: 150, 8212: 151, 8226: 149, 8216: 145, 8217: 146, 8220: 147, 8221: 148, 8230: 133, 8364: 128 };
+  const code = ch => { const c = ch.charCodeAt(0); if (SPECIAL[c]) return SPECIAL[c]; if (c < 32) return 32; if (c < 256) return c; return 63; };
+  function cw(ch, bold) {
+    let c = ch.charCodeAt(0);
+    if (c >= 32 && c <= 126) return (bold ? BLD : REG)[c - 32];
+    if (c === 160) return 278;
+    const base = ch.normalize('NFD').charAt(0), b = base.charCodeAt(0);
+    if (b >= 32 && b <= 126 && base !== ch) return (bold ? BLD : REG)[b - 32];
+    if (c === 8211 || c === 8212) return 556;
+    if (c === 191) return bold ? 611 : 611;
+    if (c === 161) return 333;
+    return 556;
+  }
+  const hex = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => (parseInt(h.substr(i, 2), 16) / 255).toFixed(3)).join(' '); };
+  const esc = s => { let o = ''; for (const ch of s) { const c = code(ch); const t = String.fromCharCode(c); o += (t === '(' || t === ')' || t === '\\') ? '\\' + t : t; } return o; };
+  const f2 = n => (Math.round(n * 100) / 100).toString();
+
+  function create(opts = {}) {
+    const W = 612, H = 792, pages = [];
+    let cur = null;
+    const doc = {
+      W, H,
+      addPage() { cur = []; pages.push(cur); return pages.length; },
+      get pageNo() { return pages.length; },
+      width(str, size, bold = false, cs = 0) { let w = 0; for (const ch of String(str)) w += cw(ch, bold) * size / 1000 + cs; return w; },
+      wrap(str, maxW, size, bold = false) {
+        const out = [];
+        String(str ?? '').split('\n').forEach(par => {
+          const words = par.split(/\s+/).filter(Boolean); let line = '';
+          if (!words.length) { out.push(''); return; }
+          words.forEach(wd => {
+            let t = line ? line + ' ' + wd : wd;
+            if (doc.width(t, size, bold) <= maxW) { line = t; return; }
+            if (line) { out.push(line); line = ''; }
+            if (doc.width(wd, size, bold) <= maxW) { line = wd; return; }
+            let chunk = '';
+            for (const ch of wd) { if (doc.width(chunk + ch, size, bold) > maxW && chunk) { out.push(chunk); chunk = ch; } else chunk += ch; }
+            line = chunk;
+          });
+          if (line) out.push(line);
+        });
+        return out;
+      },
+      rect(x, y, w, h, o = {}) {
+        let s = '';
+        if (o.fill) s += hex(o.fill) + ' rg ';
+        if (o.stroke) s += hex(o.stroke) + ' RG ' + f2(o.lw || .5) + ' w ';
+        s += `${f2(x)} ${f2(H - y - h)} ${f2(w)} ${f2(h)} re ${o.fill && o.stroke ? 'B' : o.fill ? 'f' : 'S'}`;
+        cur.push(s);
+      },
+      line(x1, y1, x2, y2, o = {}) { cur.push(`${hex(o.color || '#D8CEC2')} RG ${f2(o.lw || .5)} w ${f2(x1)} ${f2(H - y1)} m ${f2(x2)} ${f2(H - y2)} l S`); },
+      text(str, x, y, o = {}) {
+        const size = o.size || 10, bold = !!o.bold, cs = o.cs || 0; str = String(str ?? '');
+        let px = x; const w = doc.width(str, size, bold, cs);
+        if (o.align === 'right') px = x - w; else if (o.align === 'center') px = x - w / 2;
+        cur.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${hex(o.color || '#3B342E')} rg ${f2(cs)} Tc ${f2(px)} ${f2(H - y)} Td (${esc(str)}) Tj ET`);
+        return w;
+      },
+      finish(onPage) {
+        pages.forEach((_, i) => { cur = pages[i]; onPage && onPage(i + 1, pages.length); });
+        const objs = [];
+        const add = s => { objs.push(s); return objs.length; };
+        add('<< /Type /Catalog /Pages 2 0 R >>');
+        add('PAGES');
+        add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+        add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+        const kids = [];
+        pages.forEach(ops => {
+          const body = ops.join('\n');
+          const cid = objs.length + 2;
+          const pid = add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`);
+          add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+          kids.push(pid + ' 0 R');
+        });
+        objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`;
+        const infoId = add(`<< /Title (${esc(opts.title || 'Reporte')}) /Producer (Last Planner Beyond Spaces) >>`);
+        let out = '%PDF-1.4\n%âãÏÓ\n'; const offs = [];
+        objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+        const xr = out.length;
+        out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('');
+        out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xr}\n%%EOF`;
+        const u = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) u[i] = out.charCodeAt(i) & 255;
+        return u;
+      }
+    };
+    doc.addPage();
+    return doc;
+  }
+  return { create };
+})();
+</script>
+<script>
+'use strict';
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
