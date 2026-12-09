@@ -41,7 +41,7 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     const win = new BrowserWindow({
       width: 1280, height: 860, minWidth: 420, minHeight: 600,
-      backgroundColor: '#F5F2EE', title: 'Last Planner', autoHideMenuBar: true,
+      backgroundColor: '#FAF7F2', title: 'Last Planner', autoHideMenuBar: true,
       webPreferences: { contextIsolation: true, nodeIntegration: false }
     });
     win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
