@@ -399,6 +399,17 @@ h3.grp span{font-weight:600;color:var(--foot);font-size:12px}
 
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ci .doc{fill:#C9BBAA}:root:not([data-theme="light"]) .ci .bar{fill:#3B342E}}
 :root[data-theme="dark"] .ci .doc{fill:#C9BBAA}:root[data-theme="dark"] .ci .bar{fill:#3B342E}
+.segc{display:flex;padding:4px;border-radius:14px;background:var(--ctrl);gap:4px}
+.segc button{flex:1;min-height:40px;border:0;border-radius:11px;background:transparent;font:inherit;font-size:13px;font-weight:700;color:var(--body);cursor:pointer;padding:0 8px}
+.segc button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(59,52,46,.14)}
+.tgl{width:46px;height:28px;border-radius:999px;background:var(--ok);position:relative;flex:none;border:0;padding:0;cursor:pointer}
+.tgl::after{content:"";position:absolute;top:3px;left:21px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.tgl.off{background:var(--line)}.tgl.off::after{left:3px}
+.cfgl{background:var(--surface);border:1px solid var(--line2);border-radius:18px;padding:0 16px}
+.cfgl .it{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:8px 0;border-bottom:1px solid var(--line2)}
+.cfgl .it:last-child{border-bottom:0}.cfgl .it b{font-size:14px}.cfgl .it small{display:block;font-size:12px;color:var(--meta);font-weight:500}
+.corp{display:inline-flex;align-items:center;gap:5px;margin-left:4px;color:var(--meta)}
+.repcfg{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
 </style>
 <script src="cloud.bundle.js"></script>
 <script>
@@ -589,7 +600,7 @@ const PDF = (() => {
   const f2 = n => (Math.round(n * 100) / 100).toString();
 
   function create(opts = {}) {
-    const W = 612, H = 792, pages = [];
+    const W = opts.land ? 792 : 612, H = opts.land ? 612 : 792, pages = [];
     let cur = null;
     const doc = {
       W, H,
@@ -718,6 +729,12 @@ function laRestr(l) { return arr(S.rs).filter(r => r.act === l.id && rsOpen(r)).
 function sem(v) { if (v == null) return 'none'; const p = par(); return v >= p.meta ? 'ok' : v >= p.umbral ? 'warn' : 'bad'; }
 const SEM_TXT = { ok: 'En meta', warn: 'En riesgo', bad: 'Bajo meta', none: 'Sin datos' };
 function ppc(list) { const p = list.length, c = list.filter(x => csStatus(x) === 'Cumplido').length; return { p, c, v: p ? c / p : null }; }
+const corOf = x => x.cor && x.cor !== x.resp ? x.cor : '';
+const isMine = (x, n, co) => x.resp === n || (co && corOf(x) === n);
+const REPDEF = { res: true, kpi: true, sem: true, prev: true, rs: true, la: true, how: true, co: true, ori: 'v' };
+const REPSEC = [['res', 'Resumen', 'Párrafo con lo más importante de la semana'], ['kpi', 'Indicadores', 'PPC, pendientes, restricciones y actividades'], ['sem', 'Compromisos de la semana', ''], ['prev', 'Pendientes de semanas anteriores', ''], ['rs', 'Restricciones que debe liberar', ''], ['la', 'Actividades del lookahead a su cargo', ''], ['how', 'Cómo leer este reporte', 'Recuadro con la explicación del PPC (solo en el PDF)'], ['co', 'Incluir lo que tiene como co-responsable', 'Compromisos y restricciones donde apoya a otra persona']];
+const repCfg = () => Object.assign({}, REPDEF, cfg().rep || {});
+const corTag = (x, n) => corOf(x) ? (corOf(x) === n ? ' · co-responsable (resp. ' + x.resp + ')' : ' · co-resp. ' + corOf(x)) : '';
 function csFilter(o = {}) { return arr(S.cs).filter(c => (!o.proy || c.proy === o.proy) && (!o.resp || c.resp === o.resp)); }
 function weeksWithData(list) { return [...new Set(list.map(c => c.sem).filter(Boolean))].sort(); }
 const deptOf = n => (cfg().per.find(p => p.n === n) || {}).d || '';
@@ -914,7 +931,7 @@ function csCard(c) {
   const db = dd ? `<div class="dateb ${st === 'Atrasado' ? 'bad' : done ? 'ok' : ''}"><b>${+dd.slice(8)}</b><span>${MES[+dd.slice(5, 7) - 1]}</span></div>` : `<div class="dateb"><b>—</b><span>fecha</span></div>`;
   return `<article class="item" data-act="edit" data-t="cs" data-id="${esc(c.id)}" tabindex="0" role="button" aria-label="Editar ${esc(c.act)}">
     <div class="row">${db}<div class="col"><h4>${esc(c.act)}</h4>
-    <div class="meta"><span class="av">${esc(ini(c.resp))}</span>${esc(c.resp || 'Sin responsable')}${c.proy ? `<span class="tagp">${esc(c.proy)}</span>` : ''}</div>
+    <div class="meta"><span class="av">${esc(ini(c.resp))}</span>${esc(c.resp || 'Sin responsable')}${corOf(c) ? `<span class="corp">+ <span class="av">${esc(ini(c.cor))}</span>${esc(c.cor)}</span>` : ''}${c.proy ? `<span class="tagp">${esc(c.proy)}</span>` : ''}</div>
     ${c.nf || c.real ? `<div class="dates">${c.nf ? `<span>Original <s>${fmt(c.fc)}</s></span><span>Nueva <b class="${st === 'Atrasado' ? 'late' : ''}">${fmt(c.nf)}</b></span>` : ''}${c.real ? `<span>Real <b>${fmt(c.real)}</b></span>` : ''}</div>` : ''}
     ${c.causa ? `<div class="meta">Causa: ${esc(c.causa)}</div>` : ''}</div></div>
     <div class="foot"><div class="grow"><div class="lb"><span style="color:var(--${cl}-fg)">${esc(st)}</span><span>${av}%</span></div><span class="bar" aria-label="Avance ${av}%"><i style="width:${av}%"></i></span></div>
@@ -926,7 +943,7 @@ function heroCs(list) {
   return `<div class="hero"><div class="top"><div><div class="k">Cumplidos</div><div class="v">${ok} <small>de ${list.length}</small></div></div><button class="lnk" data-act="go" data-v="rep">Ver reporte →</button></div><div class="seg">${segBar(parts)}</div>${legendH(parts)}</div>`;
 }
 function vCs() {
-  const f = F.cs, list = csFilter(f).filter(c => !f.q || (c.act + ' ' + (c.resp || '')).toLowerCase().includes(f.q.toLowerCase()));
+  const f = F.cs, list = csFilter(Object.assign({}, f, { resp: '' })).filter(c => (!f.resp || isMine(c, f.resp, true)) && (!f.q || (c.act + ' ' + (c.resp || '') + ' ' + (c.cor || '')).toLowerCase().includes(f.q.toLowerCase())));
   const PEND = ['En proceso', 'Reprogramado', 'Atrasado', 'Sin fecha'];
   const cnt = k => k === 'Todos' ? list.length : k === 'Pendientes' ? list.filter(c => PEND.includes(csStatus(c))).length : list.filter(c => csStatus(c) === k).length;
   const chips = ['Pendientes', 'Atrasado', 'En proceso', 'Reprogramado', 'Cumplido', 'Cumplido con atraso', 'Todos'].map(k => `<button class="chip${k === 'Atrasado' ? ' hot' : ''}" aria-pressed="${f.est === k}" data-act="cest" data-k="${k}">${k === 'Atrasado' ? 'Atrasados' : k}<small>${cnt(k)}</small></button>`).join('');
@@ -946,7 +963,7 @@ function rsCard(r) {
     <h4>${esc(r.desc)}</h4>
     ${la ? `<div class="act">${nico('la')}${esc(la.id)} · ${esc(la.act)}</div>` : ''}
     <div class="dates"><span>Detectada <b>${fmt(r.det)}</b></span><span class="ln"></span><span>Liberar <b class="${late ? 'late' : ''}">${fmt(r.comp)}</b></span>${r.lib ? `<span>Liberada <b>${fmt(r.lib)}</b></span>` : ''}</div>
-    <div class="foot bt"><span class="meta"><span class="av">${esc(ini(r.resp))}</span>${esc(r.resp || 'Sin responsable')}</span>${r.lib ? pill('Liberada', 'ok') : `<button class="btn out sm" data-act="liberar" data-id="${esc(r.id)}">${ico('chk')}Liberada hoy</button>`}</div></article>`;
+    <div class="foot bt"><span class="meta"><span class="av">${esc(ini(r.resp))}</span>${esc(r.resp || 'Sin responsable')}${corOf(r) ? `<span class="corp">+ <span class="av">${esc(ini(r.cor))}</span>${esc(r.cor)}</span>` : ''}</span>${r.lib ? pill('Liberada', 'ok') : `<button class="btn out sm" data-act="liberar" data-id="${esc(r.id)}">${ico('chk')}Liberada hoy</button>`}</div></article>`;
 }
 function heroRs(list) {
   const op = list.filter(rsOpen), ven = op.filter(r => rsStatus(r) === 'Vencida').length, lib = list.length - op.length, pv = op.filter(r => rsStatus(r) === 'Por vencer').length;
@@ -955,7 +972,7 @@ function heroRs(list) {
   return `<div class="hero"><div class="top"><div><div class="k">Abiertas</div><div class="v">${op.length} <small>${tx}</small></div></div><span class="k">${list.length} en total</span></div><div class="seg">${segBar(parts)}</div>${legendH(parts)}</div>`;
 }
 function vRs() {
-  const f = F.rs, list = arr(S.rs).filter(r => (!f.proy || r.proy === f.proy) && (!f.resp || r.resp === f.resp) && (!f.q || ((r.desc || '') + ' ' + (r.resp || '')).toLowerCase().includes(f.q.toLowerCase())));
+  const f = F.rs, list = arr(S.rs).filter(r => (!f.proy || r.proy === f.proy) && (!f.resp || isMine(r, f.resp, true)) && (!f.q || ((r.desc || '') + ' ' + (r.resp || '') + ' ' + (r.cor || '')).toLowerCase().includes(f.q.toLowerCase())));
   const key = { Abiertas: r => rsOpen(r), Vencida: r => rsStatus(r) === 'Vencida', 'Por vencer': r => rsStatus(r) === 'Por vencer', Liberada: r => !!r.lib, Todas: () => true };
   const chips = Object.keys(key).map(k => `<button class="chip${k === 'Vencida' ? ' hot' : ''}" aria-pressed="${f.est === k}" data-act="rest" data-k="${k}">${k === 'Vencida' ? 'Vencidas' : k === 'Liberada' ? 'Liberadas' : k}<small>${list.filter(key[k]).length}</small></button>`).join('');
   const shown = list.filter(key[f.est]).sort((a, b) => (a.comp || '9999').localeCompare(b.comp || '9999'));
@@ -992,47 +1009,49 @@ function vLa() {
 
 /* ---------- Reporte por responsable ---------- */
 function repData(n, w) {
-  const mine = arr(S.cs).filter(c => c.resp === n);
-  const sem = mine.filter(c => c.sem === w), prev = mine.filter(c => c.sem < w && !c.real);
-  const rs = arr(S.rs).filter(r => r.resp === n && rsOpen(r)).sort((a, b) => (a.comp || '9').localeCompare(b.comp || '9'));
+  const co = repCfg().co, mine = arr(S.cs).filter(c => isMine(c, n, co));
+  const sem = mine.filter(c => c.sem === w), prev = mine.filter(c => c.sem < w && !c.real), own = sem.filter(c => c.resp === n);
+  const rs = arr(S.rs).filter(r => isMine(r, n, co) && rsOpen(r)).sort((a, b) => (a.comp || '9').localeCompare(b.comp || '9'));
   const la = arr(S.la).filter(l => l.resp === n && l.fin >= w).sort((a, b) => a.fin.localeCompare(b.fin));
-  return { sem, prev, rs, la, p: ppc(sem) };
+  return { n, sem, own, prev, rs, la, p: ppc(own) };
 }
 function repTables(d, w) {
-  const csRow = c => { const st = csStatus(c), av = Math.round((c.av || 0) * 100); return `<tr><td class="l">${esc(c.act)}<small>${esc(c.proy)}</small></td><td>${c.nf ? `<s>${fmt(c.fc)}</s><small style="color:var(--ink);font-weight:700">Nueva ${fmt(c.nf)}</small>` : fmt(c.fc)}</td><td style="min-width:120px"><div class="pbar"><span class="tr"><i style="width:${av}%;background:var(--ok)"></i></span><b>${av}%</b></div></td><td>${pill(st, CS_CLASS[st])}</td></tr>`; };
+  const csRow = c => { const st = csStatus(c), av = Math.round((c.av || 0) * 100); return `<tr><td class="l">${esc(c.act)}<small>${esc(c.proy)}${esc(corTag(c, d.n))}</small></td><td>${c.nf ? `<s>${fmt(c.fc)}</s><small style="color:var(--ink);font-weight:700">Nueva ${fmt(c.nf)}</small>` : fmt(c.fc)}</td><td style="min-width:120px"><div class="pbar"><span class="tr"><i style="width:${av}%;background:var(--ok)"></i></span><b>${av}%</b></div></td><td>${pill(st, CS_CLASS[st])}</td></tr>`; };
   const t1 = d.sem.length ? `<div class="tscroll"><table class="tbl"><thead><tr><th>Compromiso</th><th>Fecha</th><th>Avance</th><th>Estatus</th></tr></thead><tbody>${d.sem.sort((a, b) => (a.fc || '').localeCompare(b.fc || '')).map(csRow).join('')}</tbody></table></div>` : '<p class="note">Sin compromisos esta semana.</p>';
   const t2 = d.prev.length ? `<div class="tscroll"><table class="tbl"><thead><tr><th>Pendiente</th><th>Fecha</th><th>Avance</th><th>Estatus</th></tr></thead><tbody>${d.prev.sort((a, b) => (a.fc || '').localeCompare(b.fc || '')).map(csRow).join('')}</tbody></table></div>` : '<p class="note">Sin pendientes de semanas anteriores.</p>';
-  const rr = r => { const st = rsStatus(r); return `<tr><td class="l">${esc(r.desc)}<small>${esc(r.proy)} · ${esc(r.tipo || '')}</small></td><td>${fmt(r.comp)}</td><td>${pill(st, RS_CLASS[st])}</td></tr>`; };
+  const rr = r => { const st = rsStatus(r); return `<tr><td class="l">${esc(r.desc)}<small>${esc(r.proy)} · ${esc(r.tipo || '')}${esc(corTag(r, d.n))}</small></td><td>${fmt(r.comp)}</td><td>${pill(st, RS_CLASS[st])}</td></tr>`; };
   const t3 = d.rs.length ? `<div class="tscroll"><table class="tbl"><thead><tr><th>Restricción por liberar</th><th>Fecha</th><th>Estatus</th></tr></thead><tbody>${d.rs.map(rr).join('')}</tbody></table></div>` : '<p class="note">Sin restricciones abiertas a su cargo.</p>';
   const t4 = d.la.length ? `<div class="tscroll"><table class="tbl"><thead><tr><th>Actividad</th><th>Inicio</th><th>Fin</th></tr></thead><tbody>${d.la.map(l => `<tr><td class="l"><b>${esc(l.id)}</b> ${esc(l.act)}<small>${esc(l.proy)}</small></td><td>${fmt(l.ini)}</td><td>${fmt(l.fin)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Sin actividades de lookahead a su cargo.</p>';
   return { t1, t2, t3, t4 };
 }
 function vRep() {
   const f = F.rep; if (!f.week) f.week = ISO(mondayN(TODAY()));
-  const names = [...new Set(arr(S.cs).map(c => c.resp).concat(arr(S.rs).map(r => r.resp), arr(S.la).map(l => l.resp)).filter(Boolean))].sort(byText);
+  const names = [...new Set(arr(S.cs).map(c => c.resp).concat(arr(S.rs).map(r => r.resp), arr(S.la).map(l => l.resp), arr(S.cs).map(corOf), arr(S.rs).map(corOf)).filter(Boolean))].sort(byText);
   const pend = n => arr(S.cs).filter(c => c.resp === n && ['Atrasado'].includes(csStatus(c))).length;
   const people = `<div class="people" role="group" aria-label="Responsable">${names.map(n => { const p = pend(n); return `<button class="person" aria-pressed="${f.resp === n}" data-act="rep" data-n="${esc(n)}"><span class="av lg">${esc(ini(n))}</span><span class="tx"><b>${esc(n)}</b>${p ? `<span class="late">${p} atrasado${p > 1 ? 's' : ''}</span>` : `<span class="s">${esc((cfg().per.find(x => x.n === n) || {}).p || '')}</span>`}</span></button>`; }).join('')}</div>`;
   const wk = `<div class="weeknav"><button class="iconbtn" data-act="wk" data-d="-7" aria-label="Semana anterior">${ico('chevl')}</button><span class="lab">Semana del ${fmt(f.week)}</span><button class="iconbtn" data-act="wk" data-d="7" aria-label="Semana siguiente">${ico('chev')}</button></div>`;
   let body = '<div class="empty"><b>Elige a un responsable</b>Verás sus compromisos de la semana, pendientes anteriores, restricciones y actividades.</div>';
   if (f.resp) {
-    const d = repData(f.resp, f.week), t = repTables(d, f.week), per = cfg().per.find(x => x.n === f.resp) || {}, sm = sem(d.p.v);
+    const d = repData(f.resp, f.week), t = repTables(d, f.week), per = cfg().per.find(x => x.n === f.resp) || {}, sm = sem(d.p.v), rc = repCfg();
     body = `<article class="paper"><div class="banner"><div class="who2"><span class="av xl">${esc(ini(f.resp))}</span><div><h2>${esc(f.resp)}</h2><p>${esc(per.p || '')}${per.d ? ' · ' + esc(per.d) : ''}</p></div></div><div class="r"><small>REPORTE SEMANAL</small>Semana del ${fmtL(f.week)}</div></div><div class="pb">
-    <p class="sumline">${esc(repSummary(f.resp, d))}</p>
-    <div class="rkpi"><div class="kpi"><span class="k">PPC semana</span><span class="v">${pct(d.p.v)}</span><span class="s">${d.p.c} de ${d.p.p}</span>${pill(SEM_TXT[sm], sm === 'none' ? 'neu' : sm)}</div>
+    ${rc.res ? `<p class="sumline">${esc(repSummary(f.resp, d))}</p>` : ''}
+    ${rc.kpi ? `<div class="rkpi"><div class="kpi"><span class="k">PPC semana</span><span class="v">${pct(d.p.v)}</span><span class="s">${d.p.c} de ${d.p.p}</span>${pill(SEM_TXT[sm], sm === 'none' ? 'neu' : sm)}</div>
     <div class="kpi"><span class="k">Pendientes anteriores</span><span class="v">${d.prev.length}</span><span class="s">Sin fecha real</span>${pill(d.prev.length ? 'Atender' : 'Al corriente', d.prev.length ? 'bad' : 'ok')}</div>
     <div class="kpi"><span class="k">Restricciones</span><span class="v">${d.rs.length}</span><span class="s">Por liberar</span>${pill(d.rs.some(r => rsStatus(r) === 'Vencida') ? 'Con vencidas' : d.rs.length ? 'Abiertas' : 'Sin abiertas', d.rs.some(r => rsStatus(r) === 'Vencida') ? 'bad' : d.rs.length ? 'warn' : 'ok')}</div>
-    <div class="kpi"><span class="k">Actividades</span><span class="v">${d.la.length}</span><span class="s">En lookahead</span>${pill('Informativo', 'neu')}</div></div>
-    <h2 class="sec">Compromisos de la semana</h2>${t.t1}<h2 class="sec">Pendientes de semanas anteriores</h2>${t.t2}<h2 class="sec">Restricciones que debe liberar</h2>${t.t3}<h2 class="sec">Actividades del lookahead a su cargo</h2>${t.t4}</div></article>
-    <div class="repdl"><button class="btn primary" data-act="reppdf">${ico('dl')}Descargar PDF</button><button class="btn out" data-act="repdl">Descargar HTML</button><span class="note">El PDF queda listo para enviar o imprimir.</span></div>`;
+    <div class="kpi"><span class="k">Actividades</span><span class="v">${d.la.length}</span><span class="s">En lookahead</span>${pill('Informativo', 'neu')}</div></div>` : ''}
+    ${rc.sem ? `<h2 class="sec">Compromisos de la semana</h2>${t.t1}` : ''}${rc.prev ? `<h2 class="sec">Pendientes de semanas anteriores</h2>${t.t2}` : ''}${rc.rs ? `<h2 class="sec">Restricciones que debe liberar</h2>${t.t3}` : ''}${rc.la ? `<h2 class="sec">Actividades del lookahead a su cargo</h2>${t.t4}` : ''}${REPSEC.slice(0, 6).every(([k]) => !rc[k]) ? '<p class="note">No hay secciones activas. Actívalas en «Configurar reporte».</p>' : ''}</div></article>
+    <div class="repdl"><button class="btn primary" data-act="reppdf">${ico('dl')}Descargar PDF</button><button class="btn soft" data-act="repcfg">Configurar reporte</button><button class="btn out" data-act="repdl">Descargar HTML</button><span class="note">El PDF queda listo para enviar o imprimir.</span></div>`;
   }
-  return `${vh('Lo que ves aquí es lo que se envía', 'Reporte por responsable', 'Elige a la persona y la semana.')}${people}${f.resp ? wk : ''}<div style="height:14px"></div>${body}`;
+  const rcf = repCfg(), nOn = REPSEC.filter(([k]) => k !== 'co' && rcf[k]).length;
+  const cfgBar = `<div class="repcfg"><span class="note">Hoja <b>${rcf.ori === 'h' ? 'horizontal' : 'vertical'}</b> · ${nOn} de ${REPSEC.length - 1} secciones${rcf.co ? ' · incluye co-responsables' : ''}</span><button class="btn soft sm" data-act="repcfg">Configurar reporte</button></div>`;
+  return `${vh('Lo que ves aquí es lo que se envía', 'Reporte por responsable', 'Elige a la persona y la semana.')}${cfgBar}${people}${f.resp ? wk : ''}<div style="height:14px"></div>${body}`;
 }
 function reportHTML(n, w) {
-  const d = repData(n, w), t = repTables(d, w), per = cfg().per.find(x => x.n === n) || {};
+  const d = repData(n, w), t = repTables(d, w), per = cfg().per.find(x => x.n === n) || {}, rc = repCfg();
   const css = `body{font:14px/1.45 'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;color:#3B342E;margin:0;background:#fff}.w{max-width:860px;margin:0 auto;padding:20px}.hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.hd svg{width:46px;height:36px;fill:#3B342E}.hd .k{font-size:10px;letter-spacing:.24em;color:#766962}.hd .t{font-size:11px;letter-spacing:.18em;color:#A65A45;font-weight:700}.ban{border-radius:14px;background:#3B342E;color:#fff;padding:16px 18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.ban h1{margin:0;font-size:22px}.ban p{margin:2px 0 0;color:#D8CEC2}h2{font-size:15px;margin:22px 0 8px}table{border-collapse:collapse;width:100%}th{background:#F5EFE6;color:#766962;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:8px;text-align:center}td{padding:9px 8px;border-top:1px solid #F1EAE0;text-align:center}td.l{text-align:left}small{display:block;color:#8A8177;font-size:11px}.pill{padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:700;white-space:nowrap}.ok{background:#E9EEDF;color:#4F6138}.warn{background:#F6EBD5;color:#7A5418}.bad{background:#F6E4DE;color:#8A4A37}.neu{background:#F1EAE0;color:#4E453C}.rep{background:#F6EADF;color:#8C5A2E}.k{display:flex;gap:18px;margin:14px 0;flex-wrap:wrap}.k div{border:1px solid #D8CEC2;padding:8px 14px;border-radius:8px;background:#FAF6F1}.k b{font-size:22px;display:block}.f{margin-top:24px;color:#8A8177;font-size:11px}@media print{.w{padding:0}}`;
   return `<!DOCTYPE html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reporte ${esc(n)} ${w}</title><style>${css}</style></head><body><div class="w"><div class="hd"><div style="display:flex;align-items:center;gap:12px"><svg viewBox="${window.LP_BS.vb}" aria-hidden="true"><path fill-rule="evenodd" d="${window.LP_BS.d}"/></svg><div><div class="k">BEYOND SPACES</div><b>Last Planner System</b></div></div><div style="text-align:right"><div class="t">REPORTE SEMANAL</div><b>Semana del ${fmtL(w)}</b></div></div><div class="ban"><div><h1>${esc(n)}</h1><p>${esc(per.p || '')}${per.d ? ' · ' + esc(per.d) : ''}</p></div><div style="text-align:right"><b>REPORTE SEMANAL</b><p>Semana del ${fmtL(w)}</p></div></div>
-  <div class="k"><div>PPC semana<b>${pct(d.p.v)}</b>${d.p.c} de ${d.p.p}</div><div>Pendientes anteriores<b>${d.prev.length}</b></div><div>Restricciones por liberar<b>${d.rs.length}</b></div><div>Actividades<b>${d.la.length}</b></div></div>
-  <h2>Compromisos de la semana</h2>${t.t1}<h2>Pendientes de semanas anteriores</h2>${t.t2}<h2>Restricciones que debe liberar</h2>${t.t3}<h2>Actividades del lookahead a su cargo</h2>${t.t4}<p class="f">Beyond Spaces · Last Planner SG-LPS-01 · Generado ${fmtL(todayISO())}</p></div></body></html>`;
+  ${rc.kpi ? `<div class="k"><div>PPC semana<b>${pct(d.p.v)}</b>${d.p.c} de ${d.p.p}</div><div>Pendientes anteriores<b>${d.prev.length}</b></div><div>Restricciones por liberar<b>${d.rs.length}</b></div><div>Actividades<b>${d.la.length}</b></div></div>` : ''}
+  ${rc.sem ? `<h2>Compromisos de la semana</h2>${t.t1}` : ''}${rc.prev ? `<h2>Pendientes de semanas anteriores</h2>${t.t2}` : ''}${rc.rs ? `<h2>Restricciones que debe liberar</h2>${t.t3}` : ''}${rc.la ? `<h2>Actividades del lookahead a su cargo</h2>${t.t4}` : ''}<p class="f">Beyond Spaces · Last Planner SG-LPS-01 · Generado ${fmtL(todayISO())}</p></div></body></html>`;
 }
 
 
@@ -1040,7 +1059,7 @@ function reportHTML(n, w) {
 const plu = (n, s, p) => n + ' ' + (n === 1 ? s : p);
 function repSummary(n, d) {
   const late = d.prev.filter(c => csStatus(c) === 'Atrasado').length, venc = d.rs.filter(r => rsStatus(r) === 'Vencida').length;
-  const a = d.sem.length ? `Tiene ${plu(d.sem.length, 'compromiso programado', 'compromisos programados')} esta semana y ${plu(d.p.c, 'cumplido en su fecha', 'cumplidos en su fecha')}. PPC de la semana: ${pct(d.p.v)}.` : 'No tiene compromisos programados esta semana.';
+  const nco = d.sem.length - d.own.length, a = (d.own.length ? `Tiene ${plu(d.own.length, 'compromiso programado', 'compromisos programados')} esta semana y ${plu(d.p.c, 'cumplido en su fecha', 'cumplidos en su fecha')}. PPC de la semana: ${pct(d.p.v)}.` : 'No tiene compromisos programados esta semana.') + (nco ? ` Además participa como co-responsable en ${plu(nco, 'compromiso', 'compromisos')} de esta semana.` : '');
   const b = d.prev.length ? `Arrastra ${plu(d.prev.length, 'pendiente', 'pendientes')} de semanas anteriores${late ? ', de los cuales ' + plu(late, 'está atrasado', 'están atrasados') : ''}.` : 'No arrastra pendientes de semanas anteriores.';
   const c = d.rs.length ? `Debe liberar ${plu(d.rs.length, 'restricción', 'restricciones')}${venc ? (venc === d.rs.length ? (venc === 1 ? ' y ya venció' : ', todas vencidas') : ', ' + plu(venc, 'vencida', 'vencidas')) : ''}.` : 'No tiene restricciones por liberar.';
   return [a, b, c].join(' ');
@@ -1051,28 +1070,31 @@ const TINT = { ok: ['#E9EEDF', '#4F6138'], warn: ['#F6EBD5', '#7A5418'], bad: ['
 function bsPolys(x, y, h) { const [, , vw, vh] = window.LP_BS.vb.split(' ').map(Number), k = h / vh; return window.LP_BS.d.split('Z').filter(Boolean).map(seg => seg.replace('M', '').split('L').map(pt => { const [a, b] = pt.trim().split(/\s+/).map(Number); return [x + a * k, y + b * k]; })); }
 const BAR = { ok: '#6E7F5C', warn: '#B8893E', bad: '#A65A45', neu: '#8C7B6B', rep: '#C98B5E', none: '#8C7B6B' };
 function buildReportPdf(n, w) {
-  const d = repData(n, w), per = cfg().per.find(x => x.n === n) || {}, p = par();
-  const doc = PDF.create({ title: 'Reporte semanal - ' + n }), M = 36, CW = 540, BOTTOM = 742;
+  const d = repData(n, w), per = cfg().per.find(x => x.n === n) || {}, p = par(), rc = repCfg(), land = rc.ori === 'h';
+  const W = land ? 792 : 612, H = land ? 612 : 792;
+  const doc = PDF.create({ title: 'Reporte semanal - ' + n, land }), M = 36, CW = W - 2 * M, BOTTOM = H - 50, KW = CW / 540;
   let y = 0;
   /* encabezado */
   doc.poly(bsPolys(M, 26, 30), { fill: '#3B342E' });
   doc.line(M + 48, 26, M + 48, 56, { color: '#D8CEC2', lw: .8 });
   doc.text('BEYOND SPACES', M + 58, 37, { size: 7.5, color: '#766962', cs: 2 });
   doc.text('Last Planner System', M + 58, 52, { size: 11, bold: true, color: '#3B342E' });
-  doc.text('REPORTE SEMANAL', 612 - M, 34, { size: 7.5, bold: true, color: '#A65A45', cs: 1.6, align: 'right' });
-  doc.text('Semana del ' + fmtL(w), 612 - M, 49, { size: 11, bold: true, color: '#3B342E', align: 'right' });
-  doc.text('SG-LPS-01', 612 - M, 61, { size: 8, color: '#766962', align: 'right' });
+  doc.text('REPORTE SEMANAL', W - M, 34, { size: 7.5, bold: true, color: '#A65A45', cs: 1.6, align: 'right' });
+  doc.text('Semana del ' + fmtL(w), W - M, 49, { size: 11, bold: true, color: '#3B342E', align: 'right' });
+  doc.text('SG-LPS-01', W - M, 61, { size: 8, color: '#766962', align: 'right' });
   doc.rect(M, 74, CW, 58, { fill: '#3B342E' });
   doc.text(n, M + 18, 100, { size: 18, bold: true, color: '#FFFFFF' });
   doc.text([per.p, per.d].filter(Boolean).join('  ·  '), M + 18, 118, { size: 9.5, color: '#D8CEC2' });
   y = 148;
   /* resumen en palabras */
-  const sum = repSummary(n, d), lines = doc.wrap(sum, CW - 28, 10.5);
-  const bh = lines.length * 14 + 22;
-  doc.rect(M, y, CW, bh, { fill: '#FAF6F1', stroke: '#ECE5DB', lw: .6 });
-  doc.text('RESUMEN', M + 16, y + 15, { size: 7.5, bold: true, color: '#766962', cs: 1 });
-  lines.forEach((l, i) => doc.text(l, M + 16, y + 30 + i * 14, { size: 10.5, color: '#3B342E' }));
-  y += bh + 14;
+  if (rc.res) {
+    const sum = repSummary(n, d), lines = doc.wrap(sum, CW - 28, 10.5);
+    const bh = lines.length * 14 + 22;
+    doc.rect(M, y, CW, bh, { fill: '#FAF6F1', stroke: '#ECE5DB', lw: .6 });
+    doc.text('RESUMEN', M + 16, y + 15, { size: 7.5, bold: true, color: '#766962', cs: 1 });
+    lines.forEach((l, i) => doc.text(l, M + 16, y + 30 + i * 14, { size: 10.5, color: '#3B342E' }));
+    y += bh + 14;
+  }
   /* indicadores */
   const sm = sem(d.p.v), venc = d.rs.some(r => rsStatus(r) === 'Vencida');
   const K = [
@@ -1082,7 +1104,7 @@ function buildReportPdf(n, w) {
     ['ACTIVIDADES', String(d.la.length), 'En lookahead', 'neu', 'Informativo']
   ];
   const kw = (CW - 30) / 4;
-  K.forEach((k, i) => {
+  if (rc.kpi) K.forEach((k, i) => {
     const x = M + i * (kw + 10);
     doc.rect(x, y, kw, 74, { fill: '#FFFFFF', stroke: '#ECE5DB', lw: .6 });
     doc.text(k[0], x + 10, y + 16, { size: 6.8, bold: true, color: '#766962', cs: .8 });
@@ -1092,24 +1114,24 @@ function buildReportPdf(n, w) {
     doc.rect(x + 10, y + 57, pw, 11, { fill: tt[0] });
     doc.text(k[4], x + 16, y + 65, { size: 7, bold: true, color: tt[1] });
   });
-  y += 74 + 22;
+  if (rc.kpi) y += 74 + 22; else y += 8;
   /* utilidades */
   const newPage = () => {
-    doc.addPage(); doc.rect(0, 0, 612, 30, { fill: '#3B342E' });
+    doc.addPage(); doc.rect(0, 0, W, 30, { fill: '#3B342E' });
     doc.text(n, M, 19, { size: 10, bold: true, color: '#FFFFFF' });
-    doc.text('Reporte semanal  ·  semana del ' + fmtL(w), 612 - M, 19, { size: 8.5, color: '#D8CEC2', align: 'right' });
+    doc.text('Reporte semanal  ·  semana del ' + fmtL(w), W - M, 19, { size: 8.5, color: '#D8CEC2', align: 'right' });
     y = 54;
   };
   const heading = (t, sub) => {
     if (y + 60 > BOTTOM) newPage();
     doc.text(t, M, y + 4, { size: 12.5, bold: true, color: '#3B342E' });
-    if (sub) doc.text(sub, 612 - M, y + 4, { size: 8, color: '#8A8177', align: 'right' });
+    if (sub) doc.text(sub, W - M, y + 4, { size: 8, color: '#8A8177', align: 'right' });
     doc.line(M, y + 11, M + CW, y + 11, { color: '#3B342E', lw: 1.2 });
     y += 22;
   };
   const note = t => { doc.text(t, M, y + 8, { size: 9.5, color: '#8A8177' }); y += 26; };
-  const table = (cols, rows) => {
-    const S = 8.2, LH = 10.5, PAD = 5.5;
+  const table = (cols0, rows) => {
+    const cols = cols0.map(c => Object.assign({}, c, { w: c.w * KW })), S = 8.2, LH = 10.5, PAD = 5.5;
     const head = () => {
       const lw = cols.map(c => doc.wrap(c.h.toUpperCase(), c.w - 10, 6.6, true).length), hh = Math.max(...lw) * 8.5 + 11;
       doc.rect(M, y, CW, hh, { fill: '#3B342E' });
@@ -1135,30 +1157,50 @@ function buildReportPdf(n, w) {
   };
   const dash = v => v || '-';
   const csRows = (list, withLate) => list.sort((a, b) => (a.fc || '').localeCompare(b.fc || '')).map(c => { const st = csStatus(c), dl = daysLate(c.nf || c.fc);
-    return { c: [c.act, c.proy || '', fmtY(c.fc), c.nf ? fmtY(c.nf) : '-', ...(withLate ? [!CS_DONE(st) && dl ? dl + ' d' : '-'] : [Math.round((c.av || 0) * 100) + '%']), st], t: CS_CLASS[st], late: st === 'Atrasado' }; });
+    return { c: [c.act + corTag(c, n), c.proy || '', fmtY(c.fc), c.nf ? fmtY(c.nf) : '-', ...(withLate ? [!CS_DONE(st) && dl ? dl + ' d' : '-'] : [Math.round((c.av || 0) * 100) + '%']), st], t: CS_CLASS[st], late: st === 'Atrasado' }; });
   /* tablas */
-  heading('Compromisos de la semana', plu(d.sem.length, 'compromiso', 'compromisos'));
-  if (d.sem.length) table([{ h: 'Compromiso', w: 200, a: 'l' }, { h: 'Proyecto', w: 78, a: 'l' }, { h: 'Fecha compromiso', w: 62 }, { h: 'Nueva fecha', w: 62 }, { h: 'Avance', w: 40 }, { h: 'Estatus', w: 98, s: 1 }], csRows(d.sem, false)); else note('No tiene compromisos programados esta semana.');
-  heading('Pendientes de semanas anteriores', plu(d.prev.length, 'pendiente', 'pendientes'));
-  if (d.prev.length) table([{ h: 'Compromiso', w: 182, a: 'l' }, { h: 'Proyecto', w: 74, a: 'l' }, { h: 'Fecha original', w: 62 }, { h: 'Nueva fecha', w: 62 }, { h: 'Atraso', w: 40, late: 1 }, { h: 'Estatus', w: 120, s: 1 }], csRows(d.prev, true)); else note('No arrastra pendientes de semanas anteriores.');
-  heading('Restricciones que debe liberar', plu(d.rs.length, 'restricción', 'restricciones'));
+  if (rc.sem) { heading('Compromisos de la semana', plu(d.sem.length, 'compromiso', 'compromisos'));
+  if (d.sem.length) table([{ h: 'Compromiso', w: 200, a: 'l' }, { h: 'Proyecto', w: 78, a: 'l' }, { h: 'Fecha compromiso', w: 62 }, { h: 'Nueva fecha', w: 62 }, { h: 'Avance', w: 40 }, { h: 'Estatus', w: 98, s: 1 }], csRows(d.sem, false)); else note('No tiene compromisos programados esta semana.'); }
+  if (rc.prev) { heading('Pendientes de semanas anteriores', plu(d.prev.length, 'pendiente', 'pendientes'));
+  if (d.prev.length) table([{ h: 'Compromiso', w: 182, a: 'l' }, { h: 'Proyecto', w: 74, a: 'l' }, { h: 'Fecha original', w: 62 }, { h: 'Nueva fecha', w: 62 }, { h: 'Atraso', w: 40, late: 1 }, { h: 'Estatus', w: 120, s: 1 }], csRows(d.prev, true)); else note('No arrastra pendientes de semanas anteriores.'); }
+  if (rc.rs) { heading('Restricciones que debe liberar', plu(d.rs.length, 'restricción', 'restricciones'));
   if (d.rs.length) table([{ h: 'Restricción', w: 214, a: 'l' }, { h: 'Proyecto', w: 76, a: 'l' }, { h: 'Tipo', w: 66, a: 'l' }, { h: 'Liberar para', w: 62 }, { h: 'Atraso', w: 40, late: 1 }, { h: 'Estatus', w: 82, s: 1 }],
-    d.rs.map(r => { const st = rsStatus(r), dl = rsDaysLate(r); return { c: [r.desc, r.proy || '', r.tipo || '-', fmtY(r.comp), dl ? dl + ' d' : '-', st], t: RS_CLASS[st], late: st === 'Vencida' }; })); else note('No tiene restricciones por liberar.');
-  heading('Actividades del lookahead a su cargo', plu(d.la.length, 'actividad', 'actividades'));
+    d.rs.map(r => { const st = rsStatus(r), dl = rsDaysLate(r); return { c: [r.desc + corTag(r, n), r.proy || '', r.tipo || '-', fmtY(r.comp), dl ? dl + ' d' : '-', st], t: RS_CLASS[st], late: st === 'Vencida' }; })); else note('No tiene restricciones por liberar.'); }
+  if (rc.la) { heading('Actividades del lookahead a su cargo', plu(d.la.length, 'actividad', 'actividades'));
   if (d.la.length) table([{ h: 'Actividad', w: 230, a: 'l' }, { h: 'Proyecto', w: 92, a: 'l' }, { h: 'Inicio', w: 62 }, { h: 'Fin', w: 62 }, { h: 'Estado', w: 94, s: 1 }],
-    d.la.map(l => { const k = laRestr(l); return { c: [l.id + '  ' + l.act, l.proy || '', fmtY(l.ini), fmtY(l.fin), k ? 'Con restricción' : 'Lista'], t: k ? 'warn' : 'ok' }; })); else note('No tiene actividades de lookahead a su cargo.');
+    d.la.map(l => { const k = laRestr(l); return { c: [l.id + '  ' + l.act, l.proy || '', fmtY(l.ini), fmtY(l.fin), k ? 'Con restricción' : 'Lista'], t: k ? 'warn' : 'ok' }; })); else note('No tiene actividades de lookahead a su cargo.'); }
   /* cómo leer */
   const how = `El PPC (Porcentaje de Plan Cumplido) es la proporción de compromisos de la semana que se cumplieron en su fecha original. La meta es ${pct(p.meta)}: de ${pct(p.umbral)} a ${pct(p.meta)} se considera en riesgo y por debajo de ${pct(p.umbral)}, bajo meta. Reprogramar un compromiso no cambia el PPC de su semana original. Verde: cumplido. Ámbar: en proceso. Terracota: atrasado o vencido.`;
-  const hl = doc.wrap(how, CW - 24, 8.2), hh = hl.length * 11 + 26;
-  if (y + hh > BOTTOM) newPage();
-  doc.rect(M, y, CW, hh, { fill: '#FAF6F1', stroke: '#D8CEC2', lw: .5 });
-  doc.text('CÓMO LEER ESTE REPORTE', M + 12, y + 15, { size: 7, bold: true, color: '#8C7B6B', cs: .9 });
-  hl.forEach((l, i) => doc.text(l, M + 12, y + 29 + i * 11, { size: 8.2, color: '#766962' }));
+  if (rc.how) {
+    const hl = doc.wrap(how, CW - 24, 8.2), hh = hl.length * 11 + 26;
+    if (y + hh > BOTTOM) newPage();
+    doc.rect(M, y, CW, hh, { fill: '#FAF6F1', stroke: '#D8CEC2', lw: .5 });
+    doc.text('CÓMO LEER ESTE REPORTE', M + 12, y + 15, { size: 7, bold: true, color: '#8C7B6B', cs: .9 });
+    hl.forEach((l, i) => doc.text(l, M + 12, y + 29 + i * 11, { size: 8.2, color: '#766962' }));
+  }
   return doc.finish((pg, total) => {
-    doc.line(M, 758, M + CW, 758, { color: '#D8CEC2', lw: .6 });
-    doc.text('Beyond Spaces  ·  Last Planner SG-LPS-01', M, 773, { size: 7.5, color: '#8A8177' });
-    doc.text('Generado el ' + fmtL(todayISO()), 306, 773, { size: 7.5, color: '#8A8177', align: 'center' });
-    doc.text('Página ' + pg + ' de ' + total, 612 - M, 773, { size: 7.5, color: '#8A8177', align: 'right' });
+    doc.line(M, H - 34, M + CW, H - 34, { color: '#D8CEC2', lw: .6 });
+    doc.text('Beyond Spaces  ·  Last Planner SG-LPS-01', M, H - 19, { size: 7.5, color: '#8A8177' });
+    doc.text('Generado el ' + fmtL(todayISO()), W / 2, H - 19, { size: 7.5, color: '#8A8177', align: 'center' });
+    doc.text('Página ' + pg + ' de ' + total, W - M, H - 19, { size: 7.5, color: '#8A8177', align: 'right' });
+  });
+}
+
+/* ---------- configuración del reporte ---------- */
+function openRepCfg() {
+  const rc = repCfg();
+  openSheet(`${sheetHead('Configurar reporte', '')}<div class="frm">
+    <div class="field"><span class="lbl">Orientación de la hoja (PDF)</span><div class="segc" id="rc-ori">${[['v', 'Vertical'], ['h', 'Horizontal']].map(([v, t]) => `<button type="button" data-ro="${v}" aria-pressed="${rc.ori === v}">${t}</button>`).join('')}</div></div>
+    <div class="field"><span class="lbl">Qué incluir</span><div class="cfgl">${REPSEC.map(([k, t, s]) => `<div class="it"><span><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span><button type="button" class="tgl${rc[k] ? '' : ' off'}" data-rk="${k}" role="switch" aria-checked="${!!rc[k]}" aria-label="${t}"></button></div>`).join('')}</div></div>
+    <p class="note">Se guarda para todos los reportes y se sincroniza entre tus dispositivos.</p>
+    <div class="actions"><button class="btn soft" data-act="repcfgreset">Restablecer</button><button class="btn primary" data-act="close">Listo</button></div></div>`, sh => {
+    sh.addEventListener('click', e => {
+      const t = e.target.closest('[data-rk],[data-ro]'); if (!t) return;
+      const c = cfg(), r = Object.assign({}, REPDEF, c.rep || {});
+      if (t.dataset.rk) { const k = t.dataset.rk; r[k] = !r[k]; t.classList.toggle('off', !r[k]); t.setAttribute('aria-checked', String(r[k])); }
+      else { r.ori = t.dataset.ro; sh.querySelectorAll('[data-ro]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ro === r.ori))); }
+      S.cfg = Object.assign({}, c, { rep: r }); saveCfg(); render();
+    });
   });
 }
 
@@ -1261,6 +1303,7 @@ function formCs(c) {
   openSheet(`${sheetHead(isNew ? 'Nuevo compromiso' : 'Compromiso', isNew ? '' : c.id)}<div class="frm">
     ${fld('x-act', 'Compromiso / actividad', `<textarea class="in" id="x-act" rows="3">${esc(o.act)}</textarea>`)}
     <div class="row2">${fld('x-proy', 'Proyecto', selIn('x-proy', cfg().proy, o.proy, 'Elegir…'))}${fld('x-resp', 'Responsable', selIn('x-resp', personNames(), o.resp, 'Elegir…'))}</div>
+    ${fld('x-cor', 'Co-responsable (opcional)', selIn('x-cor', personNames(), o.cor || '', 'Ninguno'))}
     <div class="row2">${fld('x-fc', 'Fecha compromiso', dateIn('x-fc', o.fc))}${fld('x-nf', 'Nueva fecha compromiso', dateIn('x-nf', o.nf))}</div>
     <div class="row2">${fld('x-real', 'Fecha real de término', dateIn('x-real', o.real))}${fld('x-av', 'Avance %', `<input class="in" id="x-av" type="number" inputmode="numeric" min="0" max="100" step="5" value="${Math.round((o.av || 0) * 100)}"><div class="avq" role="group" aria-label="Avance rápido">${[0, 25, 50, 75, 100].map(v => `<button type="button" data-avq="${v}" aria-pressed="${Math.round((o.av || 0) * 100) === v}">${v}</button>`).join('')}</div>`)}</div>
     ${fld('x-causa', 'Causa de incumplimiento', selIn('x-causa', cfg().causas, o.causa, 'Sin causa'))}
@@ -1276,8 +1319,8 @@ function formCs(c) {
   });
 }
 function saveCs(id) {
-  const o = { act: val('x-act'), proy: val('x-proy'), resp: val('x-resp'), fc: val('x-fc') || null, nf: val('x-nf') || null, real: val('x-real') || null, av: Math.min(100, Math.max(0, +val('x-av') || 0)) / 100, causa: val('x-causa') || null, com: val('x-com') || null };
-  const err = !o.act ? 'Escribe el compromiso.' : !o.proy ? 'Elige el proyecto.' : !o.resp ? 'Elige al responsable.' : (o.nf && o.fc && o.nf < o.fc) ? 'La nueva fecha no puede ser anterior a la fecha compromiso.' : '';
+  const o = { act: val('x-act'), proy: val('x-proy'), resp: val('x-resp'), cor: val('x-cor') || null, fc: val('x-fc') || null, nf: val('x-nf') || null, real: val('x-real') || null, av: Math.min(100, Math.max(0, +val('x-av') || 0)) / 100, causa: val('x-causa') || null, com: val('x-com') || null };
+  const err = !o.act ? 'Escribe el compromiso.' : !o.proy ? 'Elige el proyecto.' : !o.resp ? 'Elige al responsable.' : o.cor === o.resp ? 'El co-responsable debe ser otra persona.' : (o.nf && o.fc && o.nf < o.fc) ? 'La nueva fecha no puede ser anterior a la fecha compromiso.' : '';
   if (err) { $('#x-err').textContent = err; return; }
   const old = id ? S.cs[id] : null, nid = id || nextId('cs', 'CS', 4);
   o.id = nid; o.sem = (old && old.fc === o.fc && old.sem) ? old.sem : (o.fc ? mondayS(o.fc) : (old && old.sem) || mondayS(todayISO()));
@@ -1289,6 +1332,7 @@ function formRs(r) {
     <div class="row2">${fld('x-proy', 'Proyecto', selIn('x-proy', cfg().proy, o.proy, 'Elegir…'))}${fld('x-act', 'Actividad relacionada', '<select class="in" id="x-act"></select>')}</div>
     ${fld('x-desc', 'Descripción de la restricción', `<textarea class="in" id="x-desc" rows="3">${esc(o.desc)}</textarea>`)}
     <div class="row2">${fld('x-tipo', 'Tipo', selIn('x-tipo', cfg().tipos, o.tipo, 'Elegir…'))}${fld('x-resp', 'Responsable de liberar', selIn('x-resp', personNames(), o.resp, 'Elegir…'))}</div>
+    ${fld('x-cor', 'Co-responsable (opcional)', selIn('x-cor', personNames(), o.cor || '', 'Ninguno'))}
     <div class="row2">${fld('x-det', 'Detectada', dateIn('x-det', o.det))}${fld('x-comp', 'Compromiso de liberación', dateIn('x-comp', o.comp))}</div>
     ${fld('x-lib', 'Liberada (fecha real)', dateIn('x-lib', o.lib))}
     ${fld('x-com', 'Comentarios', `<textarea class="in" id="x-com" rows="2">${esc(o.com || '')}</textarea>`)}
@@ -1301,8 +1345,8 @@ function formRs(r) {
   });
 }
 function saveRs(id) {
-  const o = { proy: val('x-proy'), act: val('x-act') || null, tipo: val('x-tipo') || null, desc: val('x-desc'), resp: val('x-resp'), det: val('x-det') || null, comp: val('x-comp') || null, lib: val('x-lib') || null, com: val('x-com') || null };
-  const err = !o.desc ? 'Describe la restricción.' : !o.proy ? 'Elige el proyecto.' : !o.resp ? 'Elige quién debe liberarla.' : '';
+  const o = { proy: val('x-proy'), act: val('x-act') || null, tipo: val('x-tipo') || null, desc: val('x-desc'), resp: val('x-resp'), cor: val('x-cor') || null, det: val('x-det') || null, comp: val('x-comp') || null, lib: val('x-lib') || null, com: val('x-com') || null };
+  const err = !o.desc ? 'Describe la restricción.' : !o.proy ? 'Elige el proyecto.' : !o.resp ? 'Elige quién debe liberarla.' : o.cor === o.resp ? 'El co-responsable debe ser otra persona.' : '';
   if (err) { $('#x-err').textContent = err; return; }
   const nid = id || nextId('rs', 'RS', 3); o.id = nid; S.rs[nid] = o; write('rs', nid, o); closeSheet(); toast('Restricción guardada');
 }
@@ -1332,8 +1376,8 @@ async function saveFile(name, data) {
 }
 const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function exportCsv() {
-  const rows = [['ID', 'Semana', 'Proyecto', 'Compromiso', 'Responsable', 'Fecha compromiso', 'Nueva fecha', '% avance', 'Fecha real', 'Estatus', 'Causa', 'Comentarios']];
-  arr(S.cs).sort((a, b) => a.id.localeCompare(b.id)).forEach(c => rows.push([c.id, c.sem, c.proy, c.act, c.resp, c.fc, c.nf, Math.round((c.av || 0) * 100), c.real, csStatus(c), c.causa, c.com]));
+  const rows = [['ID', 'Semana', 'Proyecto', 'Compromiso', 'Responsable', 'Co-responsable', 'Fecha compromiso', 'Nueva fecha', '% avance', 'Fecha real', 'Estatus', 'Causa', 'Comentarios']];
+  arr(S.cs).sort((a, b) => a.id.localeCompare(b.id)).forEach(c => rows.push([c.id, c.sem, c.proy, c.act, c.resp, c.cor || '', c.fc, c.nf, Math.round((c.av || 0) * 100), c.real, csStatus(c), c.causa, c.com]));
   return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 }
 async function importJson(file) {
@@ -1377,6 +1421,8 @@ document.addEventListener('click', e => {
   else if (a === 'rep') { F.rep.resp = d.n; render(); }
   else if (a === 'repof') { F.rep.resp = d.n; view = 'rep'; render(); window.scrollTo(0, 0); }
   else if (a === 'wk') { F.rep.week = ISO(DAYN(F.rep.week) + +d.d); render(); }
+  else if (a === 'repcfg') openRepCfg();
+  else if (a === 'repcfgreset') { S.cfg = Object.assign({}, cfg(), { rep: Object.assign({}, REPDEF) }); saveCfg(); closeSheet(); render(); toast('Reporte con la configuración inicial'); }
   else if (a === 'reppdf') { try { saveFile('Reporte ' + F.rep.resp + ' ' + F.rep.week + '.pdf', new Blob([buildReportPdf(F.rep.resp, F.rep.week)], { type: 'application/pdf' })); } catch (e) { console.error(e); toast('No se pudo crear el PDF.'); } }
   else if (a === 'logout') { if (confirm('¿Cerrar sesión en este aparato? Tus datos seguirán en la nube.')) window.LPCloud.signOut().then(() => location.reload()); }
   else if (a === 'repdl') saveFile('Reporte ' + F.rep.resp + ' ' + F.rep.week + '.html', new Blob([reportHTML(F.rep.resp, F.rep.week)], { type: 'text/html' }));
